@@ -909,6 +909,7 @@ void RenderMenu()
             ImGui::GetStyle() = m_saved;
             g_menuReg  = m_savedReg;
             g_menuBold = m_savedBold;
+            g_menu_aventum = false;
         }
     } styleScope;
 

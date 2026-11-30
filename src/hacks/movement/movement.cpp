@@ -22,6 +22,7 @@
 #include "fireman_pure.h" // ladder unit: fireman catch math (flat-face/degenerate, air-accel approach), gate-tested
 #include "ladder_pure.h"  // ladder unit: fast_ladder/glide/freelook/anti_ladder angle math, gate-tested
 #include "detections.h"   // botox chat detections, fed the cmd start state at the publish point
+#include "units_core.h"   // jump units indicator tracker (pure, gate-tested)
 #include "jumpstats_core.h" // botox jump_stats state machine (movement_ex.inl JumpstatsTick), gate-tested
 #include "../hud/points.h" // g_esFired: edge skip's lip landing, the keybind indicator particle count
 #include "../web/websurface.h"       // Web_BlockFire
@@ -988,6 +989,8 @@ static bool s_rawJumpHeld = false;   // real IN_JUMP before AutoJump strips it
 // The route calculator's live recorder needs the second question and nothing else does.
 static int  s_rawButtons = 0;
 static float s_rawFwd = 0.f, s_rawSide = 0.f;   // botox m_user_*_move_raw: the keys before any feature (wall climb's "you leave")
+// edge surf act W: the move as it reached the probe block ( auto strafe in, auto align not ) = botox g_texturebug.m_input_*
+static float s_esurfUserFwd = 0.f, s_esurfUserSide = 0.f, s_esurfUserYaw = 0.f;
 // IN_JUMP of the cmd we actually SENT last tick = the engine's m_nOldButtons bit, mirrored.
 // CheckJumpButton refuses a jump while that bit is set (tf_gamemovement.cpp:1235) and ONLY a
 // jumpless cmd clears it (gamemovement.cpp:1441), so this is the one honest answer to "will
@@ -2785,6 +2788,7 @@ static void Movement_RunImpl(UserCmd_t* pCmd)
             if (s_psShouldSurf)        pCmd->buttons |= IN_DUCK;
             else if (s_psShouldUnduck) pCmd->buttons &= ~IN_DUCK;
             PsSurfFixTick(pLocal, pCmd);   // Unit A3: hold duck a couple ticks into a fresh ride
+            s_esurfUserFwd = pCmd->forwardmove; s_esurfUserSide = pCmd->sidemove; s_esurfUserYaw = pCmd->viewangles.y;
             AutoAlign(pLocal, pCmd);
             s_wcPreTbFwd = pCmd->forwardmove; s_wcPreTbSide = pCmd->sidemove; s_wcPreTbButtons = pCmd->buttons;
             TextureBug(pLocal, pCmd);
@@ -2957,7 +2961,6 @@ static void Movement_RunImpl(UserCmd_t* pCmd)
         s.buttons  = pCmd->buttons;
         s.mouseDx  = pCmd->mousedx;
         s.mouseDy  = pCmd->mousedy;
-        s_mvInd    = s;
 
         // botox run_detections: cmd START state (pre-pred), hit flags final here
         DetTick d;
@@ -2976,7 +2979,23 @@ static void Movement_RunImpl(UserCmd_t* pCmd)
         d.esHeld = s_esurfLatchPrev;
         // only an edge surf PIN vetoes edgebugged ( csgo m_texture_bug_now = m_hit ), never a merely owned guide tick
         d.esVeto = (s_esurfActive && s_textureBugHit) || s_esurfPinPrev;
-        Detections_Tick(d);
+        const bool detTrick = Detections_Tick(d);
+
+        {
+            // botox units_track ( after run_detections ): cmd START state ( ladder = not walk, exit = first air frame ),
+            // a jump holding a performed eb / edge surf / pixel surf is void
+            static UnitsTrack s_units;
+            static float s_unitsVal = 0.f, s_unitsVert = 0.f;
+            static unsigned long long s_unitsMs = 0;
+            UnitsFrame uf;
+            uf.ground = d.onGround;
+            uf.walk   = d.walk;
+            uf.trick  = detTrick;
+            uf.x = s_prePredOrigin.x; uf.y = s_prePredOrigin.y; uf.z = s_prePredOrigin.z;
+            if (s_units.Step(uf, s_unitsVal, s_unitsVert)) s_unitsMs = s.ms;
+            s.unitsVal = s_unitsVal; s.unitsVert = s_unitsVert; s.unitsMs = s_unitsMs;
+        }
+        s_mvInd    = s;
         s_detFallTick = (!d.onGround && d.walk && d.vz < -15.f) ? d.tick : -1000;
         // botox get_trick_states: eb queued / tb / as / wc / ps now void the jump
         JumpstatsTick(pCmd, s_ebDetected || s_textureBugHit || s_airStuckHit || s_airStuckReal

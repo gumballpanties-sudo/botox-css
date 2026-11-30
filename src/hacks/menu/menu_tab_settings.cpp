@@ -222,6 +222,7 @@ static void MenuStyleApply(const MenuStyleRow& s)
     // null = font not loaded (system calibri missing): keep the verdana pair, chrome calls CalcTextSize on it
     if (ImFont* f = s.regFont ? s.regFont() : nullptr)   g_menuReg  = f;
     if (ImFont* f = s.boldFont ? s.boldFont() : nullptr) g_menuBold = f;
+    g_menu_aventum = s.aventum;
     // primordial scrollbar: track 34, thumb 41 / hover 61 / held accent, round ends
     if (s.primordial)
     {

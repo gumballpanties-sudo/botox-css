@@ -17,6 +17,7 @@ void  Dpi_AfterNewFrame();       // right after ImGui::NewFrame
 void  Dpi_BeforeRender();        // after ImGui::EndFrame, before ImGui::Render (software cursor lands at the screen mouse)
 void  Dpi_ScaleDrawData(ImDrawData* dd);   // after ImGui::Render
 void  Dpi_DropFonts();           // main atlas rebuilt / device dropped: twins point at freed fonts or a dead texture
+void  Font_DrawAtSize(ImFont* font, float size);   // built font's glyphs + metrics -> size (aventum 14 -> 12). once per fresh atlas
 
 float  Dpi_Scale();              // 1 = off
 float  Dpi_PanelScale();         // Dpi_Scale() with "dpi scale panels", else 1

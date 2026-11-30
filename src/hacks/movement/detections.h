@@ -29,7 +29,8 @@ struct DetTick
     bool  esPhys = false, esHeld = false, esVeto = false;
 
 };
-void Detections_Tick(const DetTick& t);
+// returns true = a performed eb / edge surf pin / pixel surf this cmd ( botox s_units_trick_tick: units void )
+bool Detections_Tick(const DetTick& t);
 
 // botox push_notice CHAT_TOKEN_JUMPSTATS: "<label> | J: 245.00 units | 5 strafes | ..." (not
 // gated on g_detections -- botox's own token, jumpstats toggle only)

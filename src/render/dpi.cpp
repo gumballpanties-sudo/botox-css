@@ -169,6 +169,28 @@ static const ImFont* Twin(const ImFont* font, const ImDrawList* list, const char
     return twin;
 }
 
+// aventum.dll text object (ctor +0x2b3c0 stores size = 6 * 2) draws every gui string at 12 px from its 14 px atlas font:
+// bake that scale into the glyph quads + metrics so every FontSize / CalcTextSize caller matches
+void Font_DrawAtSize(ImFont* font, float size)
+{
+    if (!font || font->FontSize <= 0.f || font->FontSize == size)
+        return;
+
+    const float k = size / font->FontSize;
+    for (ImFontGlyph& glyph : font->Glyphs)
+    {
+        glyph.X0 *= k;
+        glyph.Y0 *= k;
+        glyph.X1 *= k;
+        glyph.Y1 *= k;
+        glyph.AdvanceX *= k;
+    }
+    font->FontSize = size;
+    font->Ascent *= k;
+    font->Descent *= k;
+    font->BuildLookupTable();
+}
+
 // botox build_dpi_fonts
 static bool BuildSet(TwinSet& set, const TwinRequest& req)
 {
@@ -201,7 +223,13 @@ static bool BuildSet(TwinSet& set, const TwinRequest& req)
         }
         if (!set.fonts[i]) return false;
     }
-    return atlas->Build();
+    if (!atlas->Build()) return false;
+
+    // base drawn under its baked size (Font_DrawAtSize): twin follows, so twin / base stays = scale (RenderText snap grid)
+    for (int i = 0; i < set.count; ++i)
+        if (set.bases[i]->ConfigDataCount > 0 && set.bases[i]->FontSize != set.bases[i]->ConfigData[0].SizePixels)
+            Font_DrawAtSize(set.fonts[i], set.bases[i]->FontSize * s);
+    return true;
 }
 
 // 4096 x 4096: a 30 px font at 200 % alone is ~5.5 m px

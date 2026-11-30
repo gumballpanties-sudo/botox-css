@@ -1864,6 +1864,9 @@ static void BuildFontAtlas()
     HudFonts_Build();   // unit hud: net graph face
 
     io.Fonts->Build();
+
+    // aventum draws its 14 px atlas font at 12 (Font_DrawAtSize). fallback = g_fontReg: never shrink that
+    if (g_fontAventumVerdana14 != g_fontReg) Font_DrawAtSize(g_fontAventumVerdana14, 12.f);
 }
 
 // botox draw_cached_data: replay the esp the game thread recorded (aim/esp.cpp, esp_queue.h) into
