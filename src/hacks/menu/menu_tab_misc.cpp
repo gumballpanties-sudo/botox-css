@@ -375,6 +375,9 @@ static void Page_MiscMain()
                 if (g_mpLyrics) {
                     ImGui::SliderInt("rows##lyrics", &g_mpLyricsRows, 1, 9, "%d", ImGuiSliderFlags_AlwaysClamp);
                     ImGui::SliderFloat("offset##lyrics", &g_mpLyricsOffset, -3000.f, 3000.f, "%.0f ms", ImGuiSliderFlags_AlwaysClamp);
+                    ImGui::Checkbox("youtube subtitles fallback", &g_mpLyricsYoutube);
+                    if (g_mpLyricsYoutube)
+                        ImGui::Checkbox("allow auto generated##lyrics", &g_mpLyricsYoutubeAuto);
                 }
 
                 ImGui::Checkbox("precise time", &g_mpTime);
