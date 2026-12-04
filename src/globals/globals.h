@@ -682,6 +682,7 @@ extern float g_edgeBugHwStrafeDeltaMax;
 extern bool  g_edgeBugViz;        // draw the latched plan: its flight path + a pad on the bug tick
 extern float g_edgeBugVizSize;     // half-width of that pad, world units (def 16 = the hull)
 extern bool g_pixelSurf;   extern int g_pixelSurfKey;   extern int g_pixelSurfMode;
+extern int  g_psSteerKey;   extern int g_psSteerMode;     // steer + follow corners on a ps ride
 extern int  g_pixelSurfPredictTicks; // seam look-ahead horizon, ticks (def 8, 1-32). botox has the
                                       // var (m_pixel_surf_predict_ticks) but no menu row -- same here,
                                       // routecalc.inl/routesim.h read it, no UI exposes it.
@@ -690,6 +691,7 @@ extern int  g_pixelSurfPredictTicks; // seam look-ahead horizon, ticks (def 8, 1
 extern bool g_autoAlign;   // plain on/off, no bind
 extern bool g_aaHoldSurf;  // auto align "hold pixel surfs" (def on)
 extern bool g_textureBug;  extern int g_textureBugKey;  extern int g_textureBugMode;
+extern int  g_tbSteerKey;   extern int g_tbSteerMode;     // steer + follow corners on a tb ride
 extern float g_tbReach;            // wall scan reach (botox m_texture_bug_reach def 8, 0-48)
 extern float g_tbScanStep;         // wall scan z step (def 1 = base, 1-8) -- shared WC/AS infra via
                                     // MV_DetectWallLines (movement.cpp), not texture-bug-only -- kept

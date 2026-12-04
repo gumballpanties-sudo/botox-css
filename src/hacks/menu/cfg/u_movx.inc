@@ -11,6 +11,8 @@
 { "edgeSurf",          CfgEntry::BOOL,   &g_edgeSurf, 0 },
 { "edgeSurfKey",       CfgEntry::INT,    &g_edgeSurfKey, 0 },
 { "edgeSurfMode",      CfgEntry::INT,    &g_edgeSurfMode, 0 },
+{ "edgeSurfSteerKey",  CfgEntry::INT,    &g_edgeSurfSteerKey, 0 },
+{ "edgeSurfSteerMode", CfgEntry::INT,    &g_edgeSurfSteerMode, 0 },
 { "edgeSurfRange",     CfgEntry::FLOAT,  &g_edgeSurfRange, 0 },
 { "edgeSurfReach",     CfgEntry::FLOAT,  &g_edgeSurfReach, 0 },
 { "edgeSurfDelta",     CfgEntry::FLOAT,  &g_edgeSurfDeltaStrafe, 0 },

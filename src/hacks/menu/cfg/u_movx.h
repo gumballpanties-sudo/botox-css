@@ -27,6 +27,8 @@ inline float g_edgeBugLobLock       = 0.f;     // 0-10: mouse-scale strength whi
 inline bool  g_edgeSurf = false;
 inline int   g_edgeSurfKey = 0;
 inline int   g_edgeSurfMode = 1;
+inline int   g_edgeSurfSteerKey = 0;      // NOT botox: surf_steer heading pick on an edge surf ride
+inline int   g_edgeSurfSteerMode = 1;
 inline float g_edgeSurfRange = 96.f;         // lead range: ledges scanned under the fall (8-512)
 inline float g_edgeSurfReach = 6.f;          // reach: a beside approach owned inside this gap (0.1-32)
 inline float g_edgeSurfDeltaStrafe = 0.f;    // 0 = straight press into the face, else air strafe turning this many deg a tick

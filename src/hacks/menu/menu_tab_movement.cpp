@@ -277,6 +277,8 @@ static void Page_MovementMain()
             ImGui::OptionPopup("edge surf settings", [&]() {
                 ImGui::Label("edge surf keybind");
                 ImGui::Keybind("edge surf key", &g_edgeSurfKey, &g_edgeSurfMode);
+                ImGui::Label("steer and follow corners");
+                ImGui::Keybind("edge surf steer key", &g_edgeSurfSteerKey, &g_edgeSurfSteerMode);
                 SliderF("reach##esurfreach", &g_edgeSurfReach, 0.1f, 32.f, "%.1f u");
                 SliderF("lead range##esurfrange", &g_edgeSurfRange, 8.f, 512.f, "%.0f u");
                 // 0 = straight press into the wall, else air strafe toward it turning this many degrees a tick
@@ -299,6 +301,8 @@ static void Page_MovementMain()
             ImGui::OptionPopup("pixel surf settings", [&]() {
                 ImGui::Label("pixel surf keybind");
                 ImGui::Keybind("pixel surf key", &g_pixelSurfKey, &g_pixelSurfMode);
+                ImGui::Label("steer and follow corners");
+                ImGui::Keybind("pixel surf steer key", &g_psSteerKey, &g_psSteerMode);
                 // g_pixelSurfPredictTicks stays (routecalc.inl reads it) but is cfg-only, like botox
                 ImGui::Checkbox("strafe into wall##pswallstrafe", &g_pixelSurfWallStrafe);
                 ImGui::Combo("detection sound##pssound", &g_psSound, "none\0arena switch\0button\0money\0beep\0custom\0");
@@ -384,6 +388,8 @@ static void Page_MovementMain()
             ImGui::OptionPopup("texture bug settings", [&]() {
                 ImGui::Label("texture bug keybind");
                 ImGui::Keybind("texture bug key", &g_textureBugKey, &g_textureBugMode);
+                ImGui::Label("steer and follow corners");
+                ImGui::Keybind("texture bug steer key", &g_tbSteerKey, &g_tbSteerMode);
                 SliderF("reach##tbreach", &g_tbReach, 0.f, 48.f, "%.1f u");
                 {
                     static const char* const kTbTypes[] = { "ducking", "standing" };

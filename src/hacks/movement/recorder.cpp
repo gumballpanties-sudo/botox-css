@@ -445,10 +445,14 @@ static void ApplyClipEditor()
 
 // ---- playback ---------------------------------------------------------------------------
 // botox yaw_offset / camera_at
+static RecFakeBlend s_fakeBlend;
 static float YawOffset(size_t idx)
 {
     const float rate = (float)ServerTickrate();
-    return RecYawOffset(g_recYaw, s_playFrames.size(), idx, g_recSmoothEnd * rate, g_recSpinSpeed / rate);
+    const float off = RecYawOffset(g_recYaw, s_playFrames.size(), idx, g_recSmoothEnd * rate, g_recSpinSpeed / rate);
+    // fake view bind off = recorded view; mode 0 = on even alt-tabbed (MovementKeyOK says off there)
+    const bool want = g_recKeyFakeViewMode == 0 || MovementKeyOK(g_recKeyFakeView, g_recKeyFakeViewMode);
+    return s_fakeBlend.Apply(off, want, NowReal(), g_recFakeBlend, s_smoothT0);
 }
 
 // smooth start: blend from the view at play press to the route camera
@@ -544,7 +548,7 @@ static void ForceStop(bool keepPlayed = false)
     s_cmdLive = false;
 
     // take over: the ticks already sent are the newest in the clip buffer, keep recording from there
-    if (keepPlayed && wasPlaying && played > 0)
+    if (keepPlayed && wasPlaying && played > 0 && g_recTakeOverRec)   // opt in
     {
         const size_t n = std::min(played, s_clipBuf.size());
         s_recFrames.assign(s_clipBuf.end() - (std::ptrdiff_t)n, s_clipBuf.end());

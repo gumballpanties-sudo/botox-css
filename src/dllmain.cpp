@@ -632,6 +632,7 @@ float g_edgeBugHwStrafeDeltaMax = 10.f;
 bool  g_edgeBugViz = false;         // draw the latched plan (path + landing pad)
 float g_edgeBugVizSize = 16.f;      // pad half-width; 16 = the player hull's own footprint
 bool g_pixelSurf = false;   int g_pixelSurfKey = 0;   int g_pixelSurfMode = 1;
+int  g_psSteerKey = 0;      int g_psSteerMode = 1;      // botox m_pixel_surf_steer_key: steer and follow corners
 int  g_pixelSurfPredictTicks = 8;
 // g_psWallStrafe / g_psParkAtEnd (TF2-port extras, no botox var) removed 11-03.
 // approach aids (both OFF by default -- see the memory note on the guide/speed fix)
@@ -641,6 +642,7 @@ bool g_aaHoldSurf = true;   // auto align: one pinned START latches, then hold-p
 // aim frac, engage dist, xy keep, window keeper) went with the machinery they drove; autocrouch
 // is SIM-DECIDED now (a duck pass runs only when the standing hull missed everywhere)
 bool g_textureBug = false;  int g_textureBugKey = 0;  int g_textureBugMode = 1;
+int  g_tbSteerKey = 0;      int g_tbSteerMode = 1;      // botox m_texture_bug_steer_key
 float g_tbReach = 8.f;         // how far out of the hull the wall scan looks (botox m_texture_bug_reach def 8, was 2)
 float g_tbScanStep = 1.f;      // z resolution of the scan's line grid
 // g_tbRampNz/g_tbHugRange/g_tbSolveForward/g_tbNoOffgridStick/g_tbParkAtEnd/g_tbParkTicks/
