@@ -173,6 +173,7 @@
 "dlightColor",
 "dlightEnable",
 "dlightRadius",
+"dofAspect",
 "dofAutoFocus",
 "dofBokehBoost",
 "dofBokehThresh",
