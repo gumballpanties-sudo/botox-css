@@ -7,7 +7,7 @@
 // s_psAirDuckHeld (the duck latch), s_pixelSurfTicks (the ride timer), s_psRidingNow, s_psEv.
 
 #include "airstuck_pure.h"
-#include "surf_steer.h"   // botox surf_steer.h 1:1: steer key heading pick ( ps + tb + edge surf )
+#include "surf_corner_cmd.h"   // steer key: heading pick + corners ( ps + tb + edge surf )
 #include "ps_lines.h"   // PSPORT round 3: g_psLinesEnable gates PsTrajectoryRecord below
 
 static void PrCmd(const char* fmt, ...);   // defined later in this TU by practice.inl (movement.cpp)
@@ -261,16 +261,18 @@ static void PixelSurfImpl(void* pLocal, UserCmd_t* cmd)
         unlatch();
         return psd::Count(psd::o_yield);
     }
-    if (s_aaHolding)
+    const bool steerActive = FeatKey(g_psSteerKey, g_psSteerMode) && !AutoBounceOwnsCmd() && !s_psAssistPressIn
+                          && as::SurfPinned(s_prePredVel.z, s_prePredVel.Length2D(), TargetPredictZVel());
+    if (s_aaHolding && !steerActive)   // the steer key flies a held ride too, auto align's press stays when it finds nothing
     {
         if (latched) s_psUnpinned = 0;
         return psd::Count(latched ? psd::o_hold : psd::o_yield);
     }
 
     const float ipt = TickInterval();
-    if (!latched && !s_aaWallDetected && !PsWallAhead(pLocal, as::TicksScaled(8, ipt)))
+    if (!latched && !steerActive && !s_aaWallDetected && !PsWallAhead(pLocal, as::TicksScaled(8, ipt)))
         return psd::Count(psd::o_nowall);
-    if (!latched && TbBudgetExpired())
+    if (!latched && !steerActive && TbBudgetExpired())
         return psd::Count(psd::o_budget);
 
     const int   frame = PredCommandsPredicted() - 1;
@@ -318,39 +320,74 @@ static void PixelSurfImpl(void* pLocal, UserCmd_t* cmd)
     };
 
     const bool keysFree = !AutoBounceOwnsCmd() && !s_psAssistPressIn;
-    // 0 none / 1 your keys keep it / 2 your wish dir / 3 straight into the wall / 4 best along-wall strafe
+    // 0 none / 1 your keys keep it / 2 your wish dir / 3 straight into the wall / 4 best along-wall strafe / steer key: 6 heading, 7 corner, 8 slide
     const auto hold = [&]() -> int {
         RestoreToFrame(frame);
         Vec3 n{};
         const bool touch = keysFree && PsWallTouch(pLocal, n);
-        /* botox steer key: pick the heading ( your keys first, then the wall / next face tangents ) that keeps the pin 3 ticks and
-           gains most toward your keys ( none down = your velocity ). follows a corner onto the next face ( surf_steer.h ) */
-        if (FeatKey(g_psSteerKey, g_psSteerMode) && keysFree && pinned(s_prePredVel) && (latched || touch)) {
-            const Vec3& vel      = s_prePredVel;
-            const float wish_yaw = (s_rawFwd != 0.f || s_rawSide != 0.f)
-                ? cmd->viewangles.y + RAD2DEGF(atan2f(-s_rawSide, s_rawFwd))
-                : RAD2DEGF(atan2f(vel.y, vel.x));
-            const float wall_yaw = touch ? RAD2DEGF(atan2f(-n.y, -n.x)) : wish_yaw;
+        /* botox steer key: a corner / the ride's end first ( surf_end.h ), then the heading ( your keys first, then the wall / next face
+           tangents ) that keeps the pin over its look ahead and gains most toward your keys, last a press sized to the lip */
+        if (steerActive && keysFree) {
+            const Vec3& vel    = s_prePredVel;
+            const bool  keys   = s_rawFwd != 0.f || s_rawSide != 0.f;
+            const float accel  = CvarFloat("sv_airaccelerate", 10.f) * ipt * AsSurfaceFriction(pLocal);
+            const float crop   = EntDucking(pLocal) || (cmd->buttons & IN_DUCK) ? 0.34f : 1.f;   // cs_gamemovement.cpp:84
+            const float max_ws = esurf::MaxSpeed(pLocal, cmd->buttons) * crop;
+            /* slide null = corner, else a sized press along that yaw */
+            const auto corner = [&](const float* slide, const bool gain) {
+                const bool done = surf_steer::CornerCmd(pLocal, *cmd, s_prePredOrigin, vel, accel, max_ws, crop, [&](UserCmd_t trial, const UserCmd_t* then) {
+                    if (SimsLeft() < 8) {
+                        surf_steer::s_starved = true;
+                        return false;
+                    }
+                    const auto flies = [&](UserCmd_t c) {
+                        Pred_Simulate(pLocal, &c);
+                        return !(EntI(pLocal, g_offFlags) & FL_ONGROUND) && EntMoveType(pLocal) == MOVETYPE_WALK && pinned(EntV3(pLocal, g_offVelocity));
+                    };
+                    RestoreToFrame(frame);
+                    return flies(trial) && (!then || flies(*then));
+                }, slide, gain);
+                RestoreToFrame(frame);
+                return done;
+            };
+            if (corner(nullptr, false))
+                return 7;
+            if (latched || touch) {
+            const float vel_yaw  = RAD2DEGF(atan2f(vel.y, vel.x));
+            const float key_yaw  = keys ? cmd->viewangles.y + RAD2DEGF(atan2f(-s_rawSide, s_rawFwd)) : vel_yaw;
+            const float wall_yaw = touch ? RAD2DEGF(atan2f(-n.y, -n.x)) : key_yaw;
+            const float wish_yaw = surf_steer::steer_yaw(key_yaw, wall_yaw, vel_yaw);
             Vec3 next_normal{};
             float next_yaw = wall_yaw;
             if ((touch && PsWallSecond(pLocal, n, next_normal)) || (PsWallAhead(pLocal, 3, &next_normal) && fabsf(next_normal.z) < 0.05f))
                 next_yaw = RAD2DEGF(atan2f(-next_normal.y, -next_normal.x));
             const float fwd0 = cmd->forwardmove, side0 = cmd->sidemove;
+            const int horizon = surf_steer::look_ticks(vel.Length2D(), accel * max_ws);
             const auto probe = [&](const float yaw, const float follow_yaw) {
-                if (TbBudgetExpired())
+                if (TbBudgetExpired() || SimsLeft() < horizon + 8)
                     return surf_steer::lost;
                 surf_steer::set_heading(yaw, cmd->viewangles.y, cmd->forwardmove, cmd->sidemove);
                 UserCmd_t follow = *cmd;
                 surf_steer::set_heading(follow_yaw, follow.viewangles.y, follow.forwardmove, follow.sidemove);
-                return keepsPin(3, &follow) ? surf_steer::progress(wish_yaw, kpV.x, kpV.y) : surf_steer::lost;
+                return keepsPin(horizon, &follow) ? surf_steer::progress(wish_yaw, kpV.x, kpV.y) : surf_steer::lost;
             };
-            float chosen = 0.f;
-            if (surf_steer::find(wish_yaw, wall_yaw, probe, chosen, next_yaw)) {
+            float chosen = 0.f, gain_yaw = (std::numeric_limits<float>::max)();
+            if (float gy = 0.f; touch && g_pixelSurfWallStrafe && keys && surf_steer::into_face(key_yaw, wall_yaw)
+                && as::WallStrafeYaw(n.x, n.y, vel.x, vel.y, CvarFloat("sv_air_max_wishspeed", 30.f), gy, cosf(DEG2RADF(key_yaw)),
+                                     sinf(DEG2RADF(key_yaw)), accel * max_ws))
+                gain_yaw = gy;
+            if (surf_steer::find(wish_yaw, wall_yaw, probe, chosen, next_yaw, gain_yaw)) {
                 surf_steer::set_heading(chosen, cmd->viewangles.y, cmd->forwardmove, cmd->sidemove);
                 return 6;
             }
             cmd->forwardmove = fwd0;
             cmd->sidemove    = side0;
+            /* feet under 1/32 over the lip: a 450 press lets the wall win the clip and drops the pin */
+            if (corner(&wish_yaw, keys && fabsf(std::remainderf(wish_yaw - wall_yaw, 360.f)) > 14.f))
+                return 8;
+            }
+            if (s_aaHolding)
+                return 1;   // auto align proved this cmd already
         }
         if (!touch)
             return 0;
@@ -406,7 +443,7 @@ static void PixelSurfImpl(void* pLocal, UserCmd_t* cmd)
     };
     const auto logHold = [&](const int by) {
         if (by != s_psLastBy)
-            DebugLog("PSU: hold by=%s fwd=%.0f side=%.0f vz=%.2f xy=%.1f", by == 0 ? "none" : by == 1 ? "keys" : by == 2 ? "wish" : by == 3 ? "wall" : by == 6 ? "steer" : "gain",
+            DebugLog("PSU: hold by=%s fwd=%.0f side=%.0f vz=%.2f xy=%.1f", by == 0 ? "none" : by == 1 ? "keys" : by == 2 ? "wish" : by == 3 ? "wall" : by == 6 ? "steer" : by == 7 ? "corner" : by == 8 ? "slide" : "gain",
                      cmd->forwardmove, cmd->sidemove, s_prePredVel.z, s_prePredVel.Length2D());
         s_psLastBy = by;
         if (by >= 2) AT_Stamp(*cmd, "ps");
