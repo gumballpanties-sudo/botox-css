@@ -631,6 +631,12 @@ static void Page_MiscMain()
         if (g_chatTranslator)
             ImGui::OptionPopup("chat translator settings", []() {
                 ImGui::Combo("translate to##chat translator", &g_chatTranslatorLang, kChatLanguageNames);
+                ImGui::Checkbox("translate my own messages prefix", &g_chatOwn);
+                if (g_chatOwn)
+                {
+                    ImGui::Combo("translate mine to##chat translator", &g_chatOwnLang, kChatLanguageNames);
+                    ImGui::InputTextWithHint("prefix##chat translator", "!t", g_chatOwnPrefix, sizeof(g_chatOwnPrefix));
+                }
                 ImGui::InputTextWithHint("libre fallback url##chat translator", "http://localhost:5000", g_chatLibreUrl, sizeof(g_chatLibreUrl));
                 ImGui::InputTextWithHint("libre api key##chat translator", "optional", g_chatLibreKey, sizeof(g_chatLibreKey));
             }, ImVec2(220.f, -1.f));
