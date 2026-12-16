@@ -157,6 +157,9 @@ namespace
 	// LoadFromBuffer(char*) calls the CUtlBuffer overload that references "#include"/"#base".
 	IMaterial* CreateFromVMT(const char* name, const char* vmt)
 	{
+		// aim init died (dead sig after a game update) = interfaces never filled: `new KeyValues` read null on
+		// map load, crash.log 12-16. Glow / chams just stay off then.
+		if (!I::KeyValuesSystem) return nullptr;
 		auto kv = new KeyValues(name);
 		if (!kv->LoadFromBuffer(name, vmt))
 		{

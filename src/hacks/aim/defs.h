@@ -9795,8 +9795,9 @@ class CInterpolatedVar : public CInterpolatedVarArrayBase< Type, false >
 
 // ================ SDK/Definitions/Main/CBaseEntity.h ================
 
-MAKE_SIGNATURE(CBaseEntity_SetAbsOrigin, "client.dll", "48 89 5C 24 ? 57 48 83 EC ? 48 8B FA 48 8B D9 E8 ? ? ? ? F3 0F 10 83", 0x0);
-MAKE_SIGNATURE(CBaseEntity_SetAbsVelocity, "client.dll", "48 89 5C 24 ? 57 48 83 EC ? F3 0F 10 81 ? ? ? ? 48 8B DA 0F 2E 02", 0x0);
+// 2026-12-15 build: compare operands swapped (arg in xmm0, member in ucomiss) in SetAbsOrigin / Velocity / Angles
+MAKE_SIGNATURE(CBaseEntity_SetAbsOrigin, "client.dll", "48 89 5C 24 ? 57 48 83 EC ? 48 8B FA 48 8B D9 E8 ? ? ? ? F3 0F 10 07 0F 2E 83", 0x0);
+MAKE_SIGNATURE(CBaseEntity_SetAbsVelocity, "client.dll", "48 89 5C 24 ? 57 48 83 EC ? F3 0F 10 02 48 8B DA 0F 2E 81", 0x0);
 MAKE_SIGNATURE(CBaseEntity_EstimateAbsVelocity, "client.dll", "48 89 5C 24 ? 57 48 83 EC ? 48 8B FA 48 8B D9 E8 ? ? ? ? 48 3B D8", 0x0);
 // ref CBaseEntity.h sig, unique in x64 client.dll (file off 0x1d01f0): m_iMostRecentModelBoneCounter
 // = g_iModelBoneCounter - 1, m_flLastBoneSetupTime = -FLT_MAX. backtrack.cpp record capture.

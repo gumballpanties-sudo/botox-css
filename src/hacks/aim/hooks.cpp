@@ -105,9 +105,9 @@ MAKE_HOOK(CBaseAnimating_MaintainSequenceTransitions, S::CBaseAnimating_Maintain
 // sdk c_baseviewmodel.cpp:166. After the base Interpolate it re-derives the cycle from
 // GetFinalPredictedTime() + interpolation_amount * TICK_INTERVAL every frame, so skipping the base
 // alone leaves the gun animating smoothly. interpolation_amount = 0 for the call -> the cycle comes
-// from the tick-aligned predicted time only and steps once per tick. client.dll+0x1f7ab0, found as
+// from the tick-aligned predicted time only and steps once per tick. client.dll+0x9d720 (12-15 build), found as
 // the one direct caller of CBaseAnimating::Interpolate that reads gpGlobals +0x20 * +0x1c.
-MAKE_SIGNATURE(CBaseViewModel_Interpolate, "client.dll", "48 8B C4 48 89 58 ? 48 89 68 ? 48 89 70 ? 48 89 78 ? 41 56 48 83 EC ? 0F 29 70 ? 33 FF 48 8B D9 0F 29 78 ? 0F 28 F9", 0x0);
+MAKE_SIGNATURE(CBaseViewModel_Interpolate, "client.dll", "48 8B C4 48 89 58 ? 48 89 68 ? 48 89 70 ? 48 89 78 ? 41 56 48 83 EC ? 0F 29 70 ? 33 F6 48 8B D9 0F 29 78 ? 0F 28 F9", 0x0);
 
 MAKE_HOOK(CBaseViewModel_Interpolate, S::CBaseViewModel_Interpolate(), bool,
 	void* rcx, float currentTime)

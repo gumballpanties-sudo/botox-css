@@ -482,8 +482,8 @@ static void Page_MovementMain()
     // "fake movement" group (and column) removed entirely (11-03/11-04): no botox csgo
     // equivalent (CS:GO has no such feature, including "wallbug fix (sv_wallbug 1)" -- a TF2 x64
     // engine-build cvar). Code/globals/tests all deleted, see report CMAKE + files list.
-    // 11-11: group back with one row -- CSS x64 has the same ClipVelocity bandaid (no cvar), patched
-    // out in server+client.dll while hosting (movement.cpp FakeMove_Tick). Remote servers untouched.
+    // 11-11: group back -- CSS x64 has the same ClipVelocity bandaid; 12-15 build added sv_wallbug, set
+    // to 1 while hosting (movement.cpp WallbugSet). Remote servers untouched.
     if (menu_group_begin("fake movement"))
     {
         ImGui::Checkbox("wallbug fix (local server)", &g_fmWallbugFix);

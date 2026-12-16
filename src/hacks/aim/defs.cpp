@@ -605,8 +605,8 @@ int CTFFlareGun::GetFlareGunType()
 #define Q_ARRAYSIZE(A) (sizeof(A)/sizeof((A)[0]))
 
 MAKE_SIGNATURE(KeyValues_LoadFromBuffer, "engine.dll", "4C 89 4C 24 ? 48 89 4C 24 ? 55 56", 0x0);
-// KeyValues::KeyValues(const char*). 2026-09-30 build zeroes +0x23 as a word (was byte) and a new qword at +0x40.
-MAKE_SIGNATURE(KeyValues_Initialize, "engine.dll", "40 53 48 83 EC ? 48 8B D9 66 C7 41 ? ? ? 33 C9 48 8B C2", 0x0);
+// KeyValues::KeyValues(const char*). 2026-12-15 build: +0x23 = bitfield (and 0xFC), +0x40 qword still zeroed, size still 0x48.
+MAKE_SIGNATURE(KeyValues_Initialize, "engine.dll", "40 53 48 83 EC ? 48 8B D9 48 8B C2 33 C9 B2 ? 80 63 23", 0x0);
 MAKE_SIGNATURE(KeyValues_GetStringForSymbolClassic, "engine.dll", "40 53 48 83 EC ? 8B D9 FF 15", 0x0);
 MAKE_SIGNATURE(KeyValues_FindKey, "client.dll", "48 8B C4 53 55 56 48 81 EC ? ? ? ? 41 0F B6 E8", 0x0);
 

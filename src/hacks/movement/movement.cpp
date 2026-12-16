@@ -189,12 +189,12 @@ void Movement_Install()
         }
         if (!g_fnSetAbsOrigin) {
             // ref CBaseEntity_SetAbsOrigin sig (direct fn: this, const Vec3&)
-            uint8_t* a = PatternScan(hClient, "48 89 5C 24 ? 57 48 83 EC ? 48 8B FA 48 8B D9 E8 ? ? ? ? F3 0F 10 83");
+            uint8_t* a = PatternScan(hClient, "48 89 5C 24 ? 57 48 83 EC ? 48 8B FA 48 8B D9 E8 ? ? ? ? F3 0F 10 07 0F 2E 83");
             if (a) g_fnSetAbsOrigin = reinterpret_cast<SetAbsOrigin_t>(a);
         }
         if (!g_fnSetAbsVelocity) {
-            // ref CBaseEntity_SetAbsVelocity sig (aim/defs.h), unique in client.dll on disk 11-03
-            uint8_t* a = PatternScan(hClient, "48 89 5C 24 ? 57 48 83 EC ? F3 0F 10 81 ? ? ? ? 48 8B DA 0F 2E 02");
+            // ref CBaseEntity_SetAbsVelocity sig (aim/defs.h), unique in client.dll on disk 12-16
+            uint8_t* a = PatternScan(hClient, "48 89 5C 24 ? 57 48 83 EC ? F3 0F 10 02 48 8B DA 0F 2E 81");
             if (a) g_fnSetAbsVelocity = reinterpret_cast<SetAbsOrigin_t>(a);
         }
     } __except (EXCEPTION_EXECUTE_HANDLER) {}
@@ -1992,24 +1992,30 @@ static void FM_Brushes(const float mn[3], const float mx[3], Fn&& fn, int cap = 
 // whole-map pixel surf scan (psmap.inl, MVPS-owned): its brushes come from FM_Brushes above.
 #include "psmap.inl"
 
-// ---- wallbug fix (11-11): CSS x64 ClipVelocity bandaid off while we host ------------------------
-// server.dll 0x1ba2e0 / client.dll 0x118ab0 (11-11 disasm, same bytes both): out = in + n*(max(-dot*ob,0)
-// + 1/32). SDK gamemovement.cpp:3144 is out = in - n*dot*ob. The two extra instrs = TF2's Oct-2026
-// `min(backoff,0) - DIST_EPSILON` that sv_wallbug 1 reverts -- CSS has no cvar, so patch them:
-//   +0x08 maxss xmm8,xmm9    F3 45 0F 5F C1 -> F3 45 0F 10 C0  (movss xmm8,xmm8 = nop, bytes 3-4 only)
-//   +0x11 addss xmm0,[1/32]  F3 0F 58 05 d32 -> 0F 1F 84 00 00 00 00 00  (8-byte nop)
-// Both dlls, so client prediction matches the listen server. Loopback only: a remote server
-// keeps the nudge, and a patched client there would mispredict every clip.
-// Each edit sits in ONE aligned qword -> one interlocked write, so the poll thread restoring at
-// eject can never hand the game thread a torn instruction. Ceiling: a build that shifts the
-// alignment is refused (logged), not split.
-static const char* const k_clipSig =
-    "44 0F 57 05 ? ? ? ? F3 45 0F 5F C1 41 0F 28 C0 F3 0F 58 05 ? ? ? ? F3 0F 59 F8";
+// ---- wallbug fix: sv_wallbug 1 while we host --------------------------------------------------------
+// 2026-12-15 build gave CSS TF2's cvar (replicated, default 0): 0 = every clip pushed DIST_EPSILON off
+// the plane, 1 = SDK ClipVelocity. Before that build CSS had no cvar and this was a byte patch of both
+// dlls. Same road as botox-tf2 fakemove.inl: a real console command, so the client's replicated copy
+// (= our prediction) follows. Loopback only: a remote server owns its own value.
+static bool s_wbApplied = false;
+static int  s_wbSaved = 0;
+
+static void WallbugSet(bool want)
+{
+    if (want == s_wbApplied || !g_cvar) return;
+    static ConVar* cv = nullptr;
+    if (!cv && !(cv = g_cvar->FindVarWalk("sv_wallbug"))) return;
+    if (want) s_wbSaved = static_cast<int>(cv->GetFloat());
+    char cmd[32];
+    snprintf(cmd, sizeof(cmd), "sv_wallbug %d", want ? 1 : s_wbSaved);
+    CssBridge_ClientCmdUnrestricted(cmd);
+    s_wbApplied = want;
+    DebugLog("wallbug fix: exec \"%s\"", cmd);
+}
+
+// one code edit inside ONE aligned qword -> one interlocked write, so the poll thread restoring at
+// eject can never hand the game thread a torn instruction. A build that shifts the alignment is refused.
 struct ClipSite { volatile LONG64* q; LONG64 orig, patched; };
-static ClipSite s_clip[4];
-static int  s_clipState = 0;       // 0 unresolved, 1 resolved, -1 dead (sig / alignment / const miss)
-static bool s_clipOn = false;
-static HMODULE s_clipMods[2] = {};
 
 static bool ClipSiteMake(uint8_t* at, const uint8_t* bytes, int len, ClipSite& out)
 {
@@ -2020,35 +2026,6 @@ static bool ClipSiteMake(uint8_t* at, const uint8_t* bytes, int len, ClipSite& o
     out.patched = out.orig;
     memcpy(reinterpret_cast<uint8_t*>(&out.patched) + (at - q), bytes, len);
     return true;
-}
-
-static void ClipResolve()
-{
-    static const uint8_t kMovss[2] = { 0x10, 0xC0 };
-    static const uint8_t kNop8[8]  = { 0x0F, 0x1F, 0x84, 0x00, 0x00, 0x00, 0x00, 0x00 };
-    const char* names[2] = { "server.dll", "client.dll" };
-    for (int i = 0; i < 2; ++i)
-    {
-        HMODULE m = GetModuleHandleA(names[i]);
-        uint8_t* hit = m ? PatternScanUnique(m, k_clipSig) : nullptr;
-        bool ok = hit != nullptr;
-        __try {
-            if (ok) {   // the addss operand must really be 1/32 (rip-rel: next ip = hit+0x19)
-                const uint8_t* c = hit + 0x19 + *reinterpret_cast<const int32_t*>(hit + 0x15);
-                ok = *reinterpret_cast<const float*>(c) == 0.03125f;
-            }
-        } __except (EXCEPTION_EXECUTE_HANDLER) { ok = false; }
-        ok = ok && ClipSiteMake(hit + 0x0B, kMovss, 2, s_clip[i * 2])
-                && ClipSiteMake(hit + 0x11, kNop8, 8, s_clip[i * 2 + 1]);
-        if (!ok) {
-            DebugLog("wallbug fix: %s ClipVelocity %s -- option dead", names[i], hit ? "1/32 / alignment check failed" : "sig NOT FOUND");
-            s_clipState = -1;
-            return;
-        }
-        s_clipMods[i] = m;
-        DebugLog("wallbug fix: %s ClipVelocity bandaid @ rva 0x%llx", names[i], (unsigned long long)(hit - (uint8_t*)m));
-    }
-    s_clipState = 1;
 }
 
 static bool ClipWrite(const ClipSite& s, bool on)
@@ -2062,31 +2039,15 @@ static bool ClipWrite(const ClipSite& s, bool on)
     return was == from || was == want;
 }
 
-static void ClipSet(bool on)
-{
-    if (on == s_clipOn || s_clipState != 1) return;
-    // dll gone / reloaded elsewhere -> the cached addresses are stale, re-resolve next time
-    if (GetModuleHandleA("server.dll") != s_clipMods[0] || GetModuleHandleA("client.dll") != s_clipMods[1])
-    {
-        s_clipState = 0; s_clipOn = false;
-        DebugLog("wallbug fix: module moved, re-resolving");
-        return;
-    }
-    bool ok = true;
-    for (const ClipSite& s : s_clip) ok = ClipWrite(s, on) && ok;
-    s_clipOn = on;
-    DebugLog("wallbug fix: ClipVelocity bandaid %s%s", on ? "OFF (patched)" : "back ON (restored)", ok ? "" : " -- a write FAILED");
-}
-
 // ---- no fall damage (11-11): CCSGameRules::FlPlayerFallDamage returns 0 while we host ----------
-// server.dll 0x2f3890 (11-11 disasm): (m_flFallVelocity[+0xa60] - 580) * 0.2404 = cs_gamerules.cpp:1350
+// server.dll 0x2f9960, vt slot 63 (12-15 disasm): (m_flFallVelocity[+0xa60] - 580) * 0.2404 = cs_gamerules.cpp:1350
 // (CS_DAMAGE_FOR_FALL_SPEED * 1.25), no write-back of the fall speed in this build. Entry ->
 // `xorps xmm0,xmm0; ret` (0F 57 C0 C3): 0 -> CMoveHelperServer::PlayerFallingDamage skips TakeDamage
 // + the FallDamage sound. Landing view punch is gamemovement's, stays. Server only -- the client
 // never deals fall damage, so prediction is untouched. Entry is 16-aligned -> one qword, same
-// interlocked write as the clip sites.
+// interlocked write (see ClipSite).
 static const char* const k_fallSig =
-    "40 57 48 83 EC 30 0F 29 74 24 20 0F 57 C0 F3 0F 10 B2 ? ? ? ? 48 8B FA F3 0F 5C 35 ? ? ? ? F3 0F 59 35";
+    "40 57 48 83 EC 30 F3 0F 10 82 ? ? ? ? 48 8B FA F3 0F 5C 05 ? ? ? ? 0F 29 74 24 20 F3 0F 59 05";
 static ClipSite s_fall;
 static int  s_fallState = 0;       // 0 unresolved, 1 resolved, -1 dead
 static bool s_fallOn = false;
@@ -2125,15 +2086,22 @@ static void FallSet(bool on)
 static void FakeMove_Tick()
 {
     const bool host = !g_eject && CssBridge_IsLoopback();
-    const bool want = g_fmWallbugFix && host;
-    if (want && s_clipState == 0) ClipResolve();
-    ClipSet(want);
+    WallbugSet(g_fmWallbugFix && host);
     const bool wantFall = g_fmNoFallDamage && host;
     if (wantFall && s_fallState == 0) FallResolve();
     FallSet(wantFall);
 }
 
-void FakeMove_Restore() { ClipSet(false); FallSet(false); }   // eject (poll thread): interlocked writes, see above
+// eject (poll thread): the command buffer is game-thread only, so the cvar is written straight
+void FakeMove_Restore()
+{
+    FallSet(false);
+    ConVar* cv = s_wbApplied && g_cvar ? g_cvar->FindVarWalk("sv_wallbug") : nullptr;
+    if (!cv) return;
+    s_wbApplied = false;
+    if (!cv->SetValueInt("sv_wallbug", s_wbSaved)) cv->ForceInt(s_wbSaved);
+    DebugLog("wallbug fix: sv_wallbug -> %d (eject)", s_wbSaved);
+}
 void FakeMove_DemoTick() {}   // fsn.cpp stage 3 call site, nothing left to do
 
 // practice tab: console commands only (bots, buildings, noclip, save/teleport). AFTER routecalc.inl
